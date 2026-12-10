@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Venta de Golosinas – Proyecto 3 (QSA)</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <!-- BARRA SUPERIOR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🍬</div>
+        <div>
+          <h1>Sistema de Venta de Golosinas</h1>
+          <p class="brand-sub">Proyecto 3 · Flask Clean Architecture + PostgreSQL ACID · McCabe QSA</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="perf-pill" class="perf-pill ok" title="Tiempo real de respuesta HTTP (RNF-02: < 2000 ms)">
+          <span class="dot"></span>
+          <span>Respuesta API: <strong id="perf-ms">-- ms</strong></span>
+          <span id="perf-tag" class="perf-tag">&lt; 2s OK</span>
+        </div>
+        <button id="btn-abrir-modal-producto" class="btn btn-primary" type="button">
+          + Registrar Producto
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TARJETAS KPI -->
+    <section class="kpi-grid" aria-label="Indicadores del sistema">
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span>TOTAL PRODUCTOS</span>
+          <span class="kpi-dot dot-indigo"></span>
+        </div>
+        <div id="kpi-total" class="kpi-value">0</div>
+        <div class="kpi-foot">Catálogo activo (RNF-01: ≥ 500)</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span>STOCK NORMAL</span>
+          <span class="kpi-dot dot-green"></span>
+        </div>
+        <div id="kpi-normal" class="kpi-value text-green">0</div>
+        <div class="kpi-foot">Más de 5 unidades</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span>STOCK BAJO</span>
+          <span class="kpi-dot dot-amber"></span>
+        </div>
+        <div id="kpi-bajo" class="kpi-value text-amber">0</div>
+        <div class="kpi-foot">Entre 1 y 5 unidades</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span>AGOTADOS</span>
+          <span class="kpi-dot dot-red"></span>
+        </div>
+        <div id="kpi-agotado" class="kpi-value text-red">0</div>
+        <div class="kpi-foot">0 unidades disponibles</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span>VENTAS REALIZADAS</span>
+          <span class="kpi-dot dot-blue"></span>
+        </div>
+        <div id="kpi-ventas" class="kpi-value text-blue">0</div>
+        <div id="kpi-monto-ventas" class="kpi-foot">Acumulado: Bs. 0.00</div>
+      </article>
+    </section>
+
+    <!-- NAVEGACIÓN POR PESTAÑAS -->
+    <section class="panel">
+      <div class="tabs-bar">
+        <div class="tabs-left">
+          <button class="tab-btn active" data-tab="catalogo" type="button">
+            Catálogo y Búsqueda (CU-01 / CU-02)
+          </button>
+          <button class="tab-btn" data-tab="venta" type="button">
+            Registrar Venta – POS (CU-03 / CU-04 / CU-05)
+            <span id="badge-carrito" class="badge-count">0</span>
+          </button>
+          <button class="tab-btn" data-tab="historial" type="button">
+            Historial de Ventas
+          </button>
+        </div>
+        <button id="btn-sincronizar" class="btn btn-ghost" type="button">↻ Sincronizar</button>
+      </div>
+
+      <!-- TAB 1: CATÁLOGO Y BÚSQUEDA -->
+      <div id="tab-catalogo" class="tab-content active">
+        <div class="filters-row">
+          <div class="search-box">
+            <label for="input-buscar">Buscar golosina por nombre (RF-02)</label>
+            <input
+              id="input-buscar"
+              type="text"
+              placeholder="Ej. Chocolate, Bon o Bon, Gomitas, Chupete..."
+              autocomplete="off"
+            />
+          </div>
+          <div class="filter-box">
+            <label for="select-estado">Estado de stock</label>
+            <select id="select-estado">
+              <option value="TODOS">Todos los estados</option>
+              <option value="NORMAL">Normal (&gt; 5 u.)</option>
+              <option value="STOCK_BAJO">Stock Bajo (1–5 u.)</option>
+              <option value="AGOTADO">Agotado (0 u.)</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button id="btn-limpiar-filtros" class="btn btn-outline" type="button">Limpiar</button>
+          </div>
+        </div>
+
+        <div class="table-meta">
+          <span id="info-resultados">Mostrando 0 productos</span>
+          <div class="pagination">
+            <button id="btn-prev" class="btn btn-sm btn-outline" type="button">← Anterior</button>
+            <span id="info-pagina">Página 1 de 1</span>
+            <button id="btn-next" class="btn btn-sm btn-outline" type="button">Siguiente →</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 80px;">ID</th>
+                <th>PRODUCTO (GOLOSINA)</th>
+                <th style="width: 140px;">PRECIO (BS.)</th>
+                <th style="width: 150px;">STOCK DISPONIBLE</th>
+                <th style="width: 130px;">ESTADO</th>
+                <th style="width: 180px;">ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-productos">
+              <tr><td colspan="6" class="empty-cell">Cargando catálogo...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: REGISTRAR VENTA (POS) -->
+      <div id="tab-venta" class="tab-content">
+        <div class="pos-grid">
+          <!-- Buscador y selector de producto -->
+          <div class="pos-card">
+            <h3>1. Seleccionar Golosinas (RF-03)</h3>
+            <p class="muted">Busca productos del catálogo e indica la cantidad deseada para añadir al carrito.</p>
+
+            <div class="form-group">
+              <label for="pos-buscar">Buscar producto para vender</label>
+              <input id="pos-buscar" type="text" placeholder="Escribe el nombre de la golosina..." autocomplete="off" />
+            </div>
+
+            <div id="pos-lista-resultados" class="pos-results"></div>
+
+            <div class="pos-add-bar">
+              <div class="form-group" style="flex: 2;">
+                <label for="pos-producto-seleccionado">Producto seleccionado</label>
+                <input id="pos-producto-seleccionado" type="text" readonly placeholder="Selecciona un producto arriba..." />
+                <input id="pos-producto-id" type="hidden" />
+              </div>
+              <div class="form-group" style="flex: 1;">
+                <label for="pos-cantidad">Cantidad</label>
+                <input id="pos-cantidad" type="number" value="1" step="1" />
+              </div>
+              <button id="btn-agregar-carrito" class="btn btn-primary" type="button" style="align-self: flex-end;">
+                + Añadir
+              </button>
+            </div>
+            <p class="hint">
+              Regla MOD-01: Descuento automático del <strong>10%</strong> en compras con subtotal mayor o igual a <strong>Bs. 100.00</strong>.<br />
+              Regla MOD-02: Se bloquea la venta si la cantidad supera el stock disponible (con <code>ROLLBACK</code> ACID).
+            </p>
+          </div>
+
+          <!-- Carrito y confirmación -->
+          <div class="pos-card">
+            <h3>2. Resumen de Venta (MOD-01 / MOD-02)</h3>
+            <div id="pos-error-box" class="alert alert-error hidden"></div>
+
+            <div class="table-wrap compact">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>PRODUCTO</th>
+                    <th style="width: 90px;">P. UNIT.</th>
+                    <th style="width: 85px;">CANT.</th>
+                    <th style="width: 100px;">SUBTOTAL</th>
+                    <th style="width: 45px;"></th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-carrito">
+                  <tr><td colspan="5" class="empty-cell">El carrito está vacío.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="totals-box">
+              <div class="total-line">
+                <span>Total Unidades:</span>
+                <strong id="pos-total-unidades">0 u.</strong>
+              </div>
+              <div class="total-line">
+                <span>Subtotal:</span>
+                <strong id="pos-subtotal">Bs. 0.00</strong>
+              </div>
+              <div class="total-line discount">
+                <span>Descuento <span id="pos-desc-pct">(0%)</span>:</span>
+                <strong id="pos-descuento">- Bs. 0.00</strong>
+              </div>
+              <div class="total-line grand">
+                <span>TOTAL A PAGAR:</span>
+                <strong id="pos-total">Bs. 0.00</strong>
+              </div>
+            </div>
+
+            <div class="pos-footer-actions">
+              <button id="btn-vaciar-carrito" class="btn btn-outline" type="button">Vaciar Carrito</button>
+              <button id="btn-confirmar-venta" class="btn btn-success" type="button">
+                Confirmar Venta
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: HISTORIAL DE VENTAS -->
+      <div id="tab-historial" class="tab-content">
+        <div class="table-meta">
+          <span>Últimas ventas registradas en PostgreSQL (persistencia ACID – RNF-03)</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 90px;">VENTA #</th>
+                <th style="width: 165px;">FECHA</th>
+                <th>DETALLE DE PRODUCTOS</th>
+                <th style="width: 100px;">UNIDADES</th>
+                <th style="width: 115px;">SUBTOTAL</th>
+                <th style="width: 115px;">DESCUENTO</th>
+                <th style="width: 120px;">TOTAL (BS.)</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-ventas">
+              <tr><td colspan="7" class="empty-cell">Aún no existen ventas registradas.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Proyecto 3: Sistema de Venta de Golosinas · Python + Flask (Arquitectura Limpia) + PostgreSQL ACID · Yujra Machaca Gabriel (QSA)
+  </footer>
+
+  <!-- MODAL REGISTRAR PRODUCTO (CU-01) -->
+  <div id="modal-producto" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-prod-title">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-prod-title">Registrar Nuevo Producto</h2>
+          <p class="muted">RF-01 / CU-01 · Alta de golosina en catálogo PostgreSQL</p>
+        </div>
+        <button class="modal-close" data-close="modal-producto" type="button">&times;</button>
+      </div>
+      <form id="form-producto" novalidate>
+        <div id="modal-prod-error" class="alert alert-error hidden"></div>
+
+        <div class="form-group">
+          <label for="prod-nombre">Nombre del producto *</label>
+          <input id="prod-nombre" name="nombre" type="text" maxlength="120" placeholder="Ej. Chocolate Ceibo 50g" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="prod-precio">Precio Unitario (Bs.) *</label>
+            <input id="prod-precio" name="precio" type="number" step="0.10" placeholder="Ej. 8.50" />
+          </div>
+          <div class="form-group">
+            <label for="prod-stock">Stock Inicial *</label>
+            <input id="prod-stock" name="stock" type="number" step="1" placeholder="Ej. 40" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn btn-outline" data-close="modal-producto" type="button">Cancelar</button>
+          <button class="btn btn-primary" type="submit">Guardar Producto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL COMPROBANTE DE VENTA -->
+  <div id="modal-comprobante" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="comp-titulo">Venta Confirmada</h2>
+          <p id="comp-subtitulo" class="muted">Transacción ACID completada y stock actualizado</p>
+        </div>
+        <button class="modal-close" data-close="modal-comprobante" type="button">&times;</button>
+      </div>
+      <div id="comp-body" class="modal-body"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" data-close="modal-comprobante" type="button">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR TOASTS -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
